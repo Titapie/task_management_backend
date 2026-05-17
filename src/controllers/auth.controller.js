@@ -4,6 +4,26 @@ const jwt = require('jsonwebtoken');
 const User = require('../models/user.model');
 const mailService = require('../services/mail.service');
 
+// ============================================================
+// Helper: validate độ mạnh mật khẩu
+// Rule: >=8 ký tự, có chữ hoa, chữ thường, chữ số
+// ============================================================
+const validatePassword = (password) => {
+  if (!password || password.length < 8) {
+    return 'Mật khẩu phải có ít nhất 8 ký tự, gồm chữ hoa, chữ thường và số.';
+  }
+  if (!/[A-Z]/.test(password)) {
+    return 'Mật khẩu phải có ít nhất 1 chữ hoa, gồm chữ hoa, chữ thường và số.';
+  }
+  if (!/[a-z]/.test(password)) {
+    return 'Mật khẩu phải có ít nhất 1 chữ thường, gồm chữ hoa, chữ thường và số.';
+  }
+  if (!/[0-9]/.test(password)) {
+    return 'Mật khẩu phải có ít nhất 1 chữ số, gồm chữ hoa, chữ thường và số.';
+  }
+  return null; // hợp lệ
+};
+
 // Helper: tạo access token (ngắn hạn - 15 phút)
 const generateAccessToken = (user) => {
   return jwt.sign(
@@ -32,6 +52,12 @@ exports.register = async (req, res) => {
   try {
     if (!firstName || !lastName || !email || !password) {
       return res.status(400).json({ message: 'Vui lòng điền đầy đủ thông tin' });
+    }
+
+    // Validate mật khẩu
+    const pwError = validatePassword(password);
+    if (pwError) {
+      return res.status(400).json({ message: pwError });
     }
 
     const existingUser = await User.findOne({ email });
@@ -253,6 +279,12 @@ exports.changePassword = async (req, res) => {
       return res.status(400).json({ message: 'Vui lòng nhập đầy đủ mật khẩu cũ và mới' });
     }
 
+    // Validate mật khẩu mới
+    const pwError = validatePassword(newPassword);
+    if (pwError) {
+      return res.status(400).json({ message: pwError });
+    }
+
     const user = await User.findById(req.user._id);
 
     const match = await bcrypt.compare(oldPassword, user.password);
@@ -320,6 +352,12 @@ exports.resetPassword = async (req, res) => {
   try {
     if (!email || !otp || !newPassword) {
       return res.status(400).json({ message: 'Vui lòng nhập đầy đủ email, mã OTP và mật khẩu mới' });
+    }
+
+    // Validate mật khẩu mới
+    const pwError = validatePassword(newPassword);
+    if (pwError) {
+      return res.status(400).json({ message: pwError });
     }
 
     const user = await User.findOne({ email });

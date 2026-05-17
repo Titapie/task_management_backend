@@ -2,10 +2,14 @@
 const Assignment = require('../models/assignment.model');
 const Task = require('../models/task.model');
 const User = require('../models/user.model');
+const Project = require('../models/project.model');
+const ProjectMember = require('../models/projectMember.model');
+const mailService = require('../services/mail.service');
 
 /**
  * Tạo phân công (giao việc)
  * POST /api/assignments
+ * Chỉ Manager của dự án chứa task, hoặc Admin.
  */
 exports.createAssignment = async (req, res) => {
   const { taskId, assigneeId } = req.body;
@@ -16,12 +20,22 @@ exports.createAssignment = async (req, res) => {
     }
 
     const [task, assignee] = await Promise.all([
-      Task.findById(taskId),
+      Task.findById(taskId).populate('project', 'name createdBy'),
       User.findById(assigneeId),
     ]);
 
     if (!task) return res.status(404).json({ message: 'Công việc không tồn tại' });
     if (!assignee) return res.status(404).json({ message: 'Nhân viên không tồn tại' });
+
+    // Kiểm tra quyền: chỉ manager của dự án hoặc admin được giao việc
+    if (
+      req.user.role !== 'admin' &&
+      task.project.createdBy.toString() !== req.user._id.toString()
+    ) {
+      return res.status(403).json({ message: 'Bạn không có quyền giao việc trong dự án này' });
+    }
+
+    // (Đã xóa kiểm tra ProjectMember để cho phép phân công bất kỳ employee nào)
 
     const existing = await Assignment.findOne({ task: taskId, assignee: assigneeId });
     if (existing) {
@@ -35,8 +49,22 @@ exports.createAssignment = async (req, res) => {
     });
 
     const populated = await assignment
-      .populate('task', 'name status')
-      .then((a) => a.populate('assignee', 'firstName lastName email'));
+      .populate('task', 'name status dueDate')
+      .then((a) => a.populate('assignee', 'firstName lastName email'))
+      .then((a) => a.populate('assignedBy', 'firstName lastName'));
+
+    // Gửi email thông báo cho nhân viên (không tạo notification trong DB)
+    const assignedByName = `${req.user.firstName} ${req.user.lastName}`;
+    mailService.sendTaskAssignmentMail(
+      assignee.email,
+      assignee.firstName,
+      task.name,
+      task.project.name,
+      assignedByName,
+      task.dueDate || null
+    ).catch(err => {
+      console.error(`Lỗi gửi email giao việc cho ${assignee.email}:`, err.message);
+    });
 
     res.status(201).json({ message: 'Phân công thành công', data: populated });
   } catch (error) {
@@ -47,13 +75,28 @@ exports.createAssignment = async (req, res) => {
 /**
  * Xóa phân công
  * DELETE /api/assignments/:id
+ * Chỉ Manager của dự án hoặc Admin.
  */
 exports.deleteAssignment = async (req, res) => {
   try {
-    const assignment = await Assignment.findByIdAndDelete(req.params.id);
+    const assignment = await Assignment.findById(req.params.id).populate({
+      path: 'task',
+      populate: { path: 'project', select: 'createdBy' },
+    });
+
     if (!assignment) {
       return res.status(404).json({ message: 'Bản ghi phân công không tồn tại' });
     }
+
+    // Kiểm tra quyền
+    if (
+      req.user.role !== 'admin' &&
+      assignment.task.project.createdBy.toString() !== req.user._id.toString()
+    ) {
+      return res.status(403).json({ message: 'Bạn không có quyền hủy phân công này' });
+    }
+
+    await Assignment.findByIdAndDelete(req.params.id);
     res.status(200).json({ message: 'Đã hủy phân công' });
   } catch (error) {
     res.status(500).json({ message: 'Lỗi hệ thống', error: error.message });
@@ -63,11 +106,19 @@ exports.deleteAssignment = async (req, res) => {
 /**
  * Lấy danh sách phân công theo task
  * GET /api/assignments?taskId=...
+ * Admin/Manager xem tất cả.
+ * Employee chỉ xem assignment của mình.
  */
 exports.getAssignmentsByTask = async (req, res) => {
   const { taskId } = req.query;
   try {
-    const filter = taskId ? { task: taskId } : {};
+    let filter = taskId ? { task: taskId } : {};
+
+    // Employee chỉ được xem assignment của chính mình
+    if (req.user.role === 'employee') {
+      filter.assignee = req.user._id;
+    }
+
     const assignments = await Assignment.find(filter)
       .populate('task', 'name status')
       .populate('assignee', 'firstName lastName email')
@@ -80,7 +131,7 @@ exports.getAssignmentsByTask = async (req, res) => {
 };
 
 /**
- * Lấy danh sách công việc được giao cho một nhân viên
+ * Lấy danh sách công việc được giao cho người dùng đang đăng nhập
  * GET /api/assignments/my-tasks
  */
 exports.getMyAssignments = async (req, res) => {

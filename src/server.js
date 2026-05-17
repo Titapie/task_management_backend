@@ -15,9 +15,6 @@ const userRoutes = require('./routes/user.route');
 const projectRoutes = require('./routes/project.route');
 const taskRoutes = require('./routes/tasks.route');
 const dashboardRoutes = require('./routes/dashboard.route');
-const notificationRoutes = require('./routes/notification.route');
-
-
 const assignmentRoutes = require('./routes/assignment.route');
 const projectMemberRoutes = require('./routes/project-member.route');
 const statisticsRoutes = require('./routes/statistics.route');
@@ -67,12 +64,10 @@ app.use('/api/users', userRoutes);
 app.use('/api/projects', projectRoutes);
 app.use('/api/tasks', taskRoutes);
 app.use('/api/dashboard', dashboardRoutes);
-app.use('/api/notifications', notificationRoutes);
-
-
 app.use('/api/assignments', assignmentRoutes);
 app.use('/api/project-members', projectMemberRoutes);
 app.use('/api/statistics', statisticsRoutes);
+// Notification routes đã bị loại bỏ - hệ thống dùng email thay thế
 
 // ─── Health check ─────────────────────────────────────────────────────────────
 app.get('/health', (req, res) => {

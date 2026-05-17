@@ -184,6 +184,28 @@ router.put('/:id', authenticate, requireManager, taskController.updateTask);
  */
 router.patch('/:id/status', authenticate, taskController.updateTaskStatus);
 
+/**
+ * @swagger
+ * /api/tasks/{id}/request-redo:
+ *   post:
+ *     tags: [Công việc]
+ *     summary: Employee xin làm lại công việc đã hoàn thành (gửi email tới manager, không đổi status)
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - name: id
+ *         in: path
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Yêu cầu đã được gửi tới manager
+ *       403:
+ *         description: Không có quyền
+ */
+router.post('/:id/request-redo', authenticate, taskController.requestRedo);
+
 
 /**
  * @swagger

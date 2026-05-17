@@ -93,6 +93,79 @@ exports.sendProjectInvitationMail = async (email, userName, projectName) => {
   return transporter.sendMail(mailOptions);
 };
 
+/**
+ * Gửi email khi manager giao task cho nhân viên
+ * @param {string} email - Email nhân viên
+ * @param {string} userName - Tên nhân viên
+ * @param {string} taskName - Tên task
+ * @param {string} projectName - Tên dự án
+ * @param {string} assignedByName - Tên người giao việc
+ * @param {Date|null} dueDate - Hạn chót (có thể null)
+ */
+exports.sendTaskAssignmentMail = async (email, userName, taskName, projectName, assignedByName, dueDate) => {
+  const dueDateStr = dueDate
+    ? `<p>⏰ Hạn chót: <b>${new Date(dueDate).toLocaleString('vi-VN')}</b></p>`
+    : '';
+
+  const mailOptions = {
+    from: `"Task Management App" <${process.env.MAIL_USER}>`,
+    to: email,
+    subject: `Bạn vừa được giao việc: ${taskName}`,
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e1e1e1; border-radius: 8px; border-top: 5px solid #4f46e5;">
+        <h2 style="color: #4f46e5; text-align: center;">Công việc mới được giao</h2>
+        <p>Chào <b>${userName}</b>,</p>
+        <p><b>${assignedByName}</b> vừa giao cho bạn công việc sau:</p>
+        <div style="background-color: #f3f4f6; padding: 15px; border-radius: 4px; margin: 16px 0;">
+          <p style="margin: 0; font-size: 16px; font-weight: bold;">📋 ${taskName}</p>
+          <p style="margin: 8px 0 0; color: #6b7280;">Thuộc dự án: <b>${projectName}</b></p>
+        </div>
+        ${dueDateStr}
+        <p>Vui lòng đăng nhập vào hệ thống để xem chi tiết và bắt đầu thực hiện công việc.</p>
+        <hr style="border: 0; border-top: 1px solid #e1e1e1; margin: 20px 0;">
+        <p style="font-size: 12px; color: #6b7280; text-align: center;">Đây là email tự động, vui lòng không phản hồi.</p>
+      </div>
+    `,
+  };
+
+  return transporter.sendMail(mailOptions);
+};
+
+/**
+ * Gửi email thông báo khi manager sửa deadline dự án
+ * @param {string} email - Email thành viên
+ * @param {string} userName - Tên thành viên
+ * @param {string} projectName - Tên dự án
+ * @param {Date} oldEndDate - Hạn cũ
+ * @param {Date} newEndDate - Hạn mới
+ */
+exports.sendProjectDeadlineChangedMail = async (email, userName, projectName, oldEndDate, newEndDate) => {
+  const mailOptions = {
+    from: `"Task Management App" <${process.env.MAIL_USER}>`,
+    to: email,
+    subject: `Thay đổi hạn dự án: ${projectName}`,
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e1e1e1; border-radius: 8px; border-top: 5px solid #f59e0b;">
+        <h2 style="color: #f59e0b; text-align: center;">Thay đổi hạn chót dự án</h2>
+        <p>Chào <b>${userName}</b>,</p>
+        <p>Dự án <b>${projectName}</b> mà bạn tham gia vừa được cập nhật hạn chót:</p>
+        <div style="background-color: #fffbeb; padding: 15px; border-radius: 4px; margin: 16px 0; border: 1px solid #fde68a;">
+          <p style="margin: 0; color: #92400e;">📅 Hạn cũ: <b>${new Date(oldEndDate).toLocaleDateString('vi-VN')}</b></p>
+          <p style="margin: 8px 0 0; color: #b45309;">📅 Hạn mới: <b>${new Date(newEndDate).toLocaleDateString('vi-VN')}</b></p>
+        </div>
+        <p>Vui lòng đăng nhập vào hệ thống để xem chi tiết và điều chỉnh kế hoạch làm việc.</p>
+        <hr style="border: 0; border-top: 1px solid #e1e1e1; margin: 20px 0;">
+        <p style="font-size: 12px; color: #6b7280; text-align: center;">Đây là email tự động, vui lòng không phản hồi.</p>
+      </div>
+    `,
+  };
+
+  return transporter.sendMail(mailOptions);
+};
+
+/**
+ * Gửi email nhắc nhở task sắp hết hạn (dùng bởi cron job)
+ */
 exports.sendTaskReminderMail = async (email, userName, taskName, projectName, dueDate) => {
   const mailOptions = {
     from: `"Task Management App" <${process.env.MAIL_USER}>`,
@@ -107,6 +180,145 @@ exports.sendTaskReminderMail = async (email, userName, taskName, projectName, du
           Hạn chót: ${new Date(dueDate).toLocaleString('vi-VN')}
         </div>
         <p>Vui lòng hoàn thành công việc và cập nhật tiến độ trên hệ thống.</p>
+        <hr style="border: 0; border-top: 1px solid #e1e1e1; margin: 20px 0;">
+        <p style="font-size: 12px; color: #6b7280; text-align: center;">Đây là email tự động, vui lòng không phản hồi.</p>
+      </div>
+    `,
+  };
+
+  return transporter.sendMail(mailOptions);
+};
+
+/**
+ * Gửi email khi trạng thái task thay đổi (tạm hoãn / mở lại / khôi phục)
+ * @param {string} email - Email nhân viên
+ * @param {string} userName - Tên nhân viên
+ * @param {string} taskName - Tên task
+ * @param {string} projectName - Tên dự án
+ * @param {string} newStatus - Trạng thái mới (tiếng Việt)
+ * @param {string} managerName - Tên manager thực hiện
+ */
+exports.sendTaskStatusChangedMail = async (email, userName, taskName, projectName, newStatus, managerName) => {
+  const colorMap = {
+    'Đang chờ': '#f59e0b',
+    'Đang làm': '#3b82f6',
+    'Đã hoàn thành': '#10b981',
+    'Đã hủy': '#ef4444',
+    'Chưa bắt đầu': '#6b7280',
+  };
+  const color = colorMap[newStatus] || '#4f46e5';
+
+  const mailOptions = {
+    from: `"Task Management App" <${process.env.MAIL_USER}>`,
+    to: email,
+    subject: `Cập nhật trạng thái công việc: ${taskName}`,
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e1e1e1; border-radius: 8px; border-top: 5px solid ${color};">
+        <h2 style="color: ${color}; text-align: center;">Cập nhật trạng thái công việc</h2>
+        <p>Chào <b>${userName}</b>,</p>
+        <p>Công việc <b>${taskName}</b> thuộc dự án <b>${projectName}</b> vừa được cập nhật trạng thái bởi <b>${managerName}</b>.</p>
+        <div style="background-color: #f3f4f6; padding: 15px; border-radius: 4px; margin: 16px 0; text-align: center;">
+          <p style="margin: 0; font-size: 18px; font-weight: bold; color: ${color};">📋 ${newStatus}</p>
+        </div>
+        <p>Vui lòng đăng nhập vào hệ thống để xem chi tiết.</p>
+        <hr style="border: 0; border-top: 1px solid #e1e1e1; margin: 20px 0;">
+        <p style="font-size: 12px; color: #6b7280; text-align: center;">Đây là email tự động, vui lòng không phản hồi.</p>
+      </div>
+    `,
+  };
+
+  return transporter.sendMail(mailOptions);
+};
+
+/**
+ * Gửi email khi task bị hủy
+ * @param {string} email - Email nhân viên
+ * @param {string} userName - Tên nhân viên
+ * @param {string} taskName - Tên task
+ * @param {string} projectName - Tên dự án
+ * @param {string} managerName - Tên manager
+ */
+exports.sendTaskCancelledMail = async (email, userName, taskName, projectName, managerName) => {
+  const mailOptions = {
+    from: `"Task Management App" <${process.env.MAIL_USER}>`,
+    to: email,
+    subject: `Công việc đã bị hủy: ${taskName}`,
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e1e1e1; border-radius: 8px; border-top: 5px solid #ef4444;">
+        <h2 style="color: #ef4444; text-align: center;">Thông báo hủy công việc</h2>
+        <p>Chào <b>${userName}</b>,</p>
+        <p>Công việc <b>${taskName}</b> thuộc dự án <b>${projectName}</b> đã bị hủy bởi manager <b>${managerName}</b>.</p>
+        <p>Nếu bạn có thắc mắc, vui lòng liên hệ trực tiếp với manager của dự án.</p>
+        <hr style="border: 0; border-top: 1px solid #e1e1e1; margin: 20px 0;">
+        <p style="font-size: 12px; color: #6b7280; text-align: center;">Đây là email tự động, vui lòng không phản hồi.</p>
+      </div>
+    `,
+  };
+
+  return transporter.sendMail(mailOptions);
+};
+
+/**
+ * Gửi email khi employee xin làm lại task → gửi tới manager
+ * @param {string} managerEmail - Email manager
+ * @param {string} managerName - Tên manager
+ * @param {string} employeeName - Tên nhân viên xin làm lại
+ * @param {string} taskName - Tên task
+ * @param {string} projectName - Tên dự án
+ */
+exports.sendEmployeeRedoRequestMail = async (managerEmail, managerName, employeeName, taskName, projectName) => {
+  const mailOptions = {
+    from: `"Task Management App" <${process.env.MAIL_USER}>`,
+    to: managerEmail,
+    subject: `Yêu cầu làm lại công việc: ${taskName}`,
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e1e1e1; border-radius: 8px; border-top: 5px solid #8b5cf6;">
+        <h2 style="color: #8b5cf6; text-align: center;">Yêu cầu làm lại công việc</h2>
+        <p>Chào <b>${managerName}</b>,</p>
+        <p>Nhân viên <b>${employeeName}</b> muốn làm lại công việc <b>${taskName}</b> thuộc dự án <b>${projectName}</b>.</p>
+        <div style="background-color: #f5f3ff; padding: 15px; border-radius: 4px; margin: 16px 0; border: 1px solid #ddd6fe;">
+          <p style="margin: 0; color: #5b21b6;">📋 Công việc: <b>${taskName}</b></p>
+          <p style="margin: 8px 0 0; color: #5b21b6;">📁 Dự án: <b>${projectName}</b></p>
+          <p style="margin: 8px 0 0; color: #5b21b6;">👤 Nhân viên: <b>${employeeName}</b></p>
+        </div>
+        <p>Vui lòng đăng nhập vào hệ thống để xem xét và cập nhật trạng thái công việc nếu phù hợp.</p>
+        <hr style="border: 0; border-top: 1px solid #e1e1e1; margin: 20px 0;">
+        <p style="font-size: 12px; color: #6b7280; text-align: center;">Đây là email tự động, vui lòng không phản hồi.</p>
+      </div>
+    `,
+  };
+
+  return transporter.sendMail(mailOptions);
+};
+
+/**
+ * Gửi email khi deadline task thay đổi
+ * @param {string} email - Email nhân viên
+ * @param {string} userName - Tên nhân viên
+ * @param {string} taskName - Tên task
+ * @param {string} projectName - Tên dự án
+ * @param {Date|null} oldDueDate - Deadline cũ
+ * @param {Date} newDueDate - Deadline mới
+ */
+exports.sendTaskDeadlineChangedMail = async (email, userName, taskName, projectName, oldDueDate, newDueDate) => {
+  const oldStr = oldDueDate
+    ? `<p style="margin: 0; color: #92400e;">📅 Deadline cũ: <b>${new Date(oldDueDate).toLocaleDateString('vi-VN')}</b></p>`
+    : '';
+
+  const mailOptions = {
+    from: `"Task Management App" <${process.env.MAIL_USER}>`,
+    to: email,
+    subject: `Thay đổi deadline công việc: ${taskName}`,
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e1e1e1; border-radius: 8px; border-top: 5px solid #f59e0b;">
+        <h2 style="color: #f59e0b; text-align: center;">Thay đổi deadline công việc</h2>
+        <p>Chào <b>${userName}</b>,</p>
+        <p>Deadline của công việc <b>${taskName}</b> trong dự án <b>${projectName}</b> đã được cập nhật:</p>
+        <div style="background-color: #fffbeb; padding: 15px; border-radius: 4px; margin: 16px 0; border: 1px solid #fde68a;">
+          ${oldStr}
+          <p style="margin: ${oldDueDate ? '8px' : '0'} 0 0; color: #b45309;">📅 Deadline mới: <b>${new Date(newDueDate).toLocaleDateString('vi-VN')}</b></p>
+        </div>
+        <p>Vui lòng điều chỉnh kế hoạch làm việc của bạn cho phù hợp.</p>
         <hr style="border: 0; border-top: 1px solid #e1e1e1; margin: 20px 0;">
         <p style="font-size: 12px; color: #6b7280; text-align: center;">Đây là email tự động, vui lòng không phản hồi.</p>
       </div>

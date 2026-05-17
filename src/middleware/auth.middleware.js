@@ -1,6 +1,8 @@
 // src/middleware/auth.middleware.js
 const jwt = require('jsonwebtoken');
 const User = require('../models/user.model');
+const Project = require('../models/project.model');
+const ProjectMember = require('../models/projectMember.model');
 
 /**
  * Xác thực JWT token
@@ -31,7 +33,7 @@ exports.authenticate = async (req, res, next) => {
 };
 
 /**
- * Kiểm tra quyền admin
+ * Kiểm tra quyền admin (chỉ admin)
  */
 exports.requireAdmin = (req, res, next) => {
   if (req.user.role !== 'admin') {
@@ -48,4 +50,99 @@ exports.requireManager = (req, res, next) => {
     return res.status(403).json({ message: 'Chỉ trưởng phòng hoặc admin mới có quyền thực hiện thao tác này' });
   }
   next();
+};
+
+/**
+ * Phân quyền linh hoạt theo danh sách roles
+ * Ví dụ: authorizeRoles('admin', 'manager')
+ */
+exports.authorizeRoles = (...roles) => {
+  return (req, res, next) => {
+    if (!roles.includes(req.user.role)) {
+      return res.status(403).json({
+        message: `Chỉ [${roles.join(', ')}] mới có quyền thực hiện thao tác này`,
+      });
+    }
+    next();
+  };
+};
+
+/**
+ * Kiểm tra user là manager của project (req.params.id là projectId)
+ * Admin luôn được phép.
+ * Manager chỉ được phép nếu project.createdBy == req.user._id.
+ */
+exports.checkProjectManager = async (req, res, next) => {
+  try {
+    // Admin bypass tất cả
+    if (req.user.role === 'admin') return next();
+
+    // Lấy projectId từ params hoặc body
+    const projectId = req.params.id || req.params.projectId || req.body.projectId;
+    if (!projectId) {
+      return res.status(400).json({ message: 'Thiếu projectId' });
+    }
+
+    const project = await Project.findById(projectId);
+    if (!project) {
+      return res.status(404).json({ message: 'Dự án không tồn tại' });
+    }
+
+    if (project.createdBy.toString() !== req.user._id.toString()) {
+      return res.status(403).json({ message: 'Bạn không có quyền quản lý dự án này' });
+    }
+
+    // Gắn project vào req để controller dùng lại, tránh query 2 lần
+    req.project = project;
+    next();
+  } catch (error) {
+    res.status(500).json({ message: 'Lỗi hệ thống', error: error.message });
+  }
+};
+
+/**
+ * Kiểm tra user là thành viên hoặc manager của project
+ * Admin luôn được phép.
+ * Manager của project được phép.
+ * Employee chỉ được phép nếu có trong danh sách ProjectMember.
+ */
+exports.checkProjectMember = async (req, res, next) => {
+  try {
+    // Admin bypass tất cả
+    if (req.user.role === 'admin') return next();
+
+    const projectId = req.params.id || req.params.projectId || req.query.project || req.body.projectId;
+    if (!projectId) {
+      return res.status(400).json({ message: 'Thiếu projectId' });
+    }
+
+    const project = await Project.findById(projectId);
+    if (!project) {
+      return res.status(404).json({ message: 'Dự án không tồn tại' });
+    }
+
+    // Manager của project được phép
+    if (
+      req.user.role === 'manager' &&
+      project.createdBy.toString() === req.user._id.toString()
+    ) {
+      req.project = project;
+      return next();
+    }
+
+    // Kiểm tra là thành viên của project
+    const membership = await ProjectMember.findOne({
+      project: projectId,
+      user: req.user._id,
+    });
+
+    if (!membership) {
+      return res.status(403).json({ message: 'Bạn không phải thành viên của dự án này' });
+    }
+
+    req.project = project;
+    next();
+  } catch (error) {
+    res.status(500).json({ message: 'Lỗi hệ thống', error: error.message });
+  }
 };
